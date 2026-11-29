@@ -19,7 +19,7 @@ func TestDetectSensorTypeDS18B20(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.payload), &e); err != nil {
 			t.Fatal(err)
 		}
-		if got := DetectSensorType(nil, &e); got != c.want {
+		if got := DetectSensorType(DetectLedHardware(nil), nil, &e); got != c.want {
 			t.Errorf("%s: type %q, want %q", c.payload, got, c.want)
 		}
 		if !HasSensorData(c.want, &e) && c.want != model.SensorTypeOther {
@@ -31,7 +31,7 @@ func TestDetectSensorTypeDS18B20(t *testing.T) {
 // An RGB controller without a relay (Button1 + PWM1..3) is a light that can be toggled.
 func TestDetectLightController(t *testing.T) {
 	gpio := []int{32, 0, 0, 0, 417, 0, 0, 0, 416, 0, 418, 0, 0, 0}
-	if got := DetectSensorType(gpio, nil); got != model.SensorTypeLight {
+	if got := DetectSensorType(DetectLedHardware(gpio), gpio, nil); got != model.SensorTypeLight {
 		t.Errorf("type %q, want %q", got, model.SensorTypeLight)
 	}
 	// chip temperature telemetry doesn't change it
@@ -39,7 +39,7 @@ func TestDetectLightController(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"ESP32":{"Temperature":50}}`), &e); err != nil {
 		t.Fatal(err)
 	}
-	if got := DetectSensorType(gpio, &e); got != model.SensorTypeLight {
+	if got := DetectSensorType(DetectLedHardware(gpio), gpio, &e); got != model.SensorTypeLight {
 		t.Errorf("with chip temperature: type %q, want %q", got, model.SensorTypeLight)
 	}
 
@@ -60,7 +60,7 @@ func TestDetectLightController(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"ENERGY":{"Power":10}}`), &en); err != nil {
 		t.Fatal(err)
 	}
-	if got := DetectSensorType(plug, &en); got != model.SensorTypeEnergy {
+	if got := DetectSensorType(DetectLedHardware(plug), plug, &en); got != model.SensorTypeEnergy {
 		t.Errorf("plug: type %q, want energy", got)
 	}
 }
@@ -92,7 +92,7 @@ func TestDetectLeakSensorAndMatterPlatform(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"Time":"2026-11-25T21:55:26","Available":true,"Leak":false,"Battery":98,"BatteryVoltage":2.843,"BatteryLevel":"OK"}`), &e); err != nil {
 		t.Fatal(err)
 	}
-	if got := DetectSensorType(nil, &e); got != model.SensorTypeLeak {
+	if got := DetectSensorType(DetectLedHardware(nil), nil, &e); got != model.SensorTypeLeak {
 		t.Errorf("type %q, want %q", got, model.SensorTypeLeak)
 	}
 	if !HasSensorData(model.SensorTypeLeak, &e) || !HasSensorData(model.SensorTypeMulti, &e) {
@@ -130,7 +130,7 @@ func TestDetectContactSensor(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"Available":true,"Contact":false,"Battery":90}`), &e); err != nil {
 		t.Fatal(err)
 	}
-	if got := DetectSensorType(nil, &e); got != model.SensorTypeContact {
+	if got := DetectSensorType(DetectLedHardware(nil), nil, &e); got != model.SensorTypeContact {
 		t.Errorf("type %q, want %q", got, model.SensorTypeContact)
 	}
 }
@@ -173,5 +173,38 @@ func TestCommandWait(t *testing.T) {
 	state.EndCommand()
 	if _, err := state.BeginCommand(); err != nil {
 		t.Errorf("after EndCommand: %v", err)
+	}
+}
+
+// A sensor board's onboard WS2812 (Pixels 1) is an indicator LED: no toggle, not a light; a
+// WS2812 is a strip until its Pixels count is known, and a PWM strip stays a toggleable light.
+func TestBoardIndicatorLed(t *testing.T) {
+	board := []int{0, 0, 0, 0, 0, 0, 0, 0, 608, 32, 640, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1376}
+	s := &DeviceState{Device: &model.Device{SensorType: model.SensorTypeOther, Template: &model.DeviceTemplate{Gpio: board}}}
+	if !s.CanToggle() || s.PowerIsIndicator() {
+		t.Errorf("pixels unknown: CanToggle %v, PowerIsIndicator %v; want a strip", s.CanToggle(), s.PowerIsIndicator())
+	}
+	s.ApplyDetection(nil, false)
+	if s.Device.SensorType != model.SensorTypeLight {
+		t.Errorf("pixels unknown: type %q, want light", s.Device.SensorType)
+	}
+
+	s.Device.LightPixels = new(1)
+	if s.CanToggle() || !s.PowerIsIndicator() || !s.HasLight() {
+		t.Errorf("Pixels 1: CanToggle %v, PowerIsIndicator %v, HasLight %v", s.CanToggle(), s.PowerIsIndicator(), s.HasLight())
+	}
+	if !s.ApplyDetection(nil, false) || s.Device.SensorType != model.SensorTypeOther {
+		t.Errorf("Pixels 1: type %q, want other", s.Device.SensorType)
+	}
+
+	s.Device.LightPixels = new(60)
+	if !s.CanToggle() || s.PowerIsIndicator() {
+		t.Error("Pixels 60: want a toggleable strip")
+	}
+
+	strip := []int{32, 0, 0, 0, 417, 0, 0, 0, 416, 0, 418, 0, 0, 0}
+	p := &DeviceState{Device: &model.Device{Template: &model.DeviceTemplate{Gpio: strip}, LightPixels: new(1)}}
+	if !p.CanToggle() || p.PowerIsIndicator() {
+		t.Error("PWM strip: want a toggleable strip whatever Pixels says")
 	}
 }

@@ -342,6 +342,8 @@ func (n *Notifier) onSensors(e *event.SensorsUpdated) {
 	// A switched-off relay reads 0 W / 0 A: that is normal, not "below threshold".
 	switchedOff := state.CanToggle() && state.On != nil && !*state.On
 
+	values := state.LiveValues() // sensor values and the device health ones (heap, Wi-Fi, ...)
+
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
@@ -356,7 +358,7 @@ func (n *Notifier) onSensors(e *event.SensorsUpdated) {
 		if !ok {
 			continue
 		}
-		value, ok := state.Values[series.Id]
+		value, ok := values[series.Id]
 		if !ok {
 			continue
 		}

@@ -25,9 +25,9 @@ var sensorTypePriority = map[string]int{
 	model.SensorTypeCo2:       6,
 }
 
-// DetectSensorType tells the device type from its GPIO template and a sensor payload
-// (either may be nil).
-func DetectSensorType(gpio []int, sns *event.SensorEvent) string {
+// DetectSensorType tells the device type from its GPIO template (with the WS2812 Pixels count)
+// and a sensor payload (either may be nil). A board indicator LED doesn't make a light.
+func DetectSensorType(hw LedHardware, gpio []int, sns *event.SensorEvent) string {
 	switch {
 	case isMultiSensor(sns):
 		return model.SensorTypeMulti
@@ -44,8 +44,8 @@ func DetectSensorType(gpio []int, sns *event.SensorEvent) string {
 	case sns != nil && sns.Energy != nil:
 		return model.SensorTypeEnergy
 	}
-	switch hw := DetectLedHardware(gpio); {
-	case hw.Light != LightNone:
+	switch {
+	case hw.HasStrip():
 		return model.SensorTypeLight
 	case hw.Relays > 0:
 		return model.SensorTypeSwitch
@@ -120,7 +120,7 @@ func (p *DeviceProfiles) Save(d *model.Device) {
 	now := time.Now().UTC()
 	d.ProfiledAt = &now
 	err := p.db.Model(d).
-		Select("Template", "Chip", "FirmwareVersion", "FirmwareBuiltAt", "FirmwareCore", "FirmwareSdk", "Sensors", "SensorType", "ProfiledAt").
+		Select("Template", "LightPixels", "Chip", "FirmwareVersion", "FirmwareBuiltAt", "FirmwareCore", "FirmwareSdk", "Sensors", "SensorType", "ProfiledAt").
 		Updates(d).Error
 	if err != nil {
 		slog.Error("[device][profile] save error", "deviceId", d.ID, "err", err)
@@ -193,8 +193,11 @@ func (s *DeviceState) ApplyDetection(sns *event.SensorEvent, force bool) bool {
 		}
 	}
 
-	detected := DetectSensorType(gpio, sns)
-	if detected != d.SensorType && (force || sensorTypePriority[detected] > sensorTypePriority[d.SensorType]) {
+	hw := DeviceLedHardware(d)
+	detected := DetectSensorType(hw, gpio, sns)
+	// a WS2812 first taken for a strip turns out to be the board indicator (Pixels 1): no longer a light
+	demoteLight := d.SensorType == model.SensorTypeLight && !hw.HasStrip()
+	if detected != d.SensorType && (force || demoteLight || sensorTypePriority[detected] > sensorTypePriority[d.SensorType]) {
 		slog.Info("[device][profile] sensor type detected", "deviceId", d.ID, "from", d.SensorType, "to", detected)
 		d.SensorType = detected
 		changed = true

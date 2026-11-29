@@ -16,11 +16,8 @@ func (h *EventHandler) InternalHandleOffline(e *event.InternalOfflineEvent) {
 	state.ClearReadings()
 	state.Today = today
 
-	state.ChipTemperature = nil
 	state.LastTelemetry = nil
-	state.Uptime = nil
-	state.LoadAvg = nil
-	state.RestartReason = nil
+	state.ClearDiagnostics()
 
 	h.dispatcher.Dispatch(&event.DeviceAvailability{DeviceId: e.DeviceId, Online: false})
 }

@@ -16,10 +16,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// ChipTemperatureRetention is how long chip_temperature series (ESP32) are kept.
-const ChipTemperatureRetention = 24 * time.Hour
-
-// maintenancePeriod is how often chip temperatures are pruned and storage tiers applied.
+// maintenancePeriod is how often diagnostic series are pruned and storage tiers applied.
 const maintenancePeriod = time.Hour
 
 // upsertBatch is how many sensor_value rows one INSERT statement writes.
@@ -134,21 +131,21 @@ func (s *Storage) init(c *config.Config) error {
 	return nil
 }
 
-// PruneValues deletes the values of chip_temperature series (and only those) older than
-// ChipTemperatureRetention, and every value of live-only series (SensorSeries.LiveOnly: never
-// stored now, removes their history from before).
+// PruneValues deletes the values of device health series (chip temperature, heap, Wi-Fi, ...:
+// model.DiagnosticKinds) older than model.DiagnosticRetention, and every value of live-only
+// series (SensorSeries.LiveOnly: never stored now, removes their history from before).
 func (s *Storage) PruneValues() {
 	s.writeLock.Lock()
 	defer s.writeLock.Unlock()
-	cutoff := time.Now().Add(-ChipTemperatureRetention).UTC().Format(time.DateTime)
+	cutoff := time.Now().Add(-model.DiagnosticRetention).UTC().Format(time.DateTime)
 	res := s.db.
-		Where("series_id IN (?)", s.db.Model(&model.SensorSeries{}).Select("id").Where("kind = ?", model.KindChipTemperature)).
+		Where("series_id IN (?)", s.db.Model(&model.SensorSeries{}).Select("id").Where("kind IN ?", model.DiagnosticKinds())).
 		Where("datetime(bucket_time) < datetime(?)", cutoff).
 		Delete(&model.SensorValue{})
 	if res.Error != nil {
-		slog.Error("prune chip temperature", "err", res.Error)
+		slog.Error("prune device health series", "err", res.Error)
 	} else if res.RowsAffected > 0 {
-		slog.Info("Pruned chip temperatures", "rows", res.RowsAffected)
+		slog.Info("Pruned device health series", "rows", res.RowsAffected)
 	}
 
 	liveOnly := s.db.Model(&model.SensorSeries{}).Select("id").Where("kind IN ?", model.LiveOnlyKinds())

@@ -121,6 +121,18 @@ func (c *EventParser) parseStatus11(_ driver.Client, msg driver.Message) {
 	c.dispatchTelePower(msg.Payload(), "StatusSTS", msg.Topic())
 }
 
+// parseStatus4 handles the STATUS4 reply (program, flash and memory sizes).
+func (c *EventParser) parseStatus4(_ driver.Client, msg driver.Message) {
+	var parsed event.Status4
+	if err := json.Unmarshal(msg.Payload(), &parsed); err != nil || parsed.StatusMEM == nil {
+		slog.Error("CANT_PARSE_MSG", "err", err, "topic", msg.Topic(), "payload", string(msg.Payload()))
+		return
+	}
+
+	slog.Debug("[event] status4", "event", string(msg.Payload()))
+	c.dispatcher.DispatchMqqt(&parsed, msg.Topic())
+}
+
 // parseStatus1 handles the STATUS1 reply (restart reason).
 func (c *EventParser) parseStatus1(_ driver.Client, msg driver.Message) {
 	var parsed event.Status1
@@ -240,6 +252,15 @@ func (c *EventParser) parseResult(_ driver.Client, msg driver.Message) {
 		var e event.LedPwmOn
 		formatted := fmt.Sprintf("%.0f", rawMapped[key])
 		e, err = event.NewLedPwmOn(formatted)
+		parsed = &e
+	// {"Pixels":30}
+	case "Pixels":
+		v, ok := rawMapped[key].(float64)
+		if !ok {
+			slog.Warn("mqqt-event result", "event", string(msg.Payload()), "topic", msg.Topic())
+			return
+		}
+		e := event.Pixels(int(v))
 		parsed = &e
 	case "TelePeriod":
 		var e event.TelePeriod

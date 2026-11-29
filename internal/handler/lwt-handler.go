@@ -38,10 +38,7 @@ func (h *EventHandler) HandleLwt(state *internal.DeviceState, e *event.Lwt) {
 	state.LastUpdate = &now
 	if !state.Online {
 		state.LastTelemetry = nil
-		state.ChipTemperature = nil
-		state.Uptime = nil
-		state.LoadAvg = nil
-		state.RestartReason = nil
+		state.ClearDiagnostics()
 	}
 
 	if changed && state.Online {

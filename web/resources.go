@@ -67,10 +67,7 @@ func newSeriesList(series []model.SensorSeries) []SeriesResponse {
 }
 
 func NewDeviceResponse(state *internal.DeviceState, source SeriesSource) *DeviceResponse {
-	values := state.Values
-	if values == nil {
-		values = map[uint]float64{}
-	}
+	values := state.LiveValues()
 	var last *int64
 	if state.LastUpdate != nil {
 		last = new(state.LastUpdate.Unix())
@@ -176,11 +173,13 @@ type DeviceFeatures struct {
 	Relays    int     `json:"relays"`
 	StatusLed bool    `json:"statusLed"`
 	Light     *string `json:"light"` // "rgb", "dimmer" or null
-	Ir        bool    `json:"ir"`
-	Energy    bool    `json:"energy"`   // energy meter: calibration
-	Mq        bool    `json:"mq"`       // MQ-xxx gas sensor enabled on an analog input: calibration
-	Analog    bool    `json:"analog"`   // reports ANALOG values: an MQ sensor can be set up
-	ChipTemp  bool    `json:"chipTemp"` // reports the ESP32 internal temperature (stored for 24 h)
+	// LightIndicator: the light is the board's single-pixel WS2812 LED, not a strip (LED menu only)
+	LightIndicator bool `json:"lightIndicator"`
+	Ir             bool `json:"ir"`
+	Energy         bool `json:"energy"`   // energy meter: calibration
+	Mq             bool `json:"mq"`       // MQ-xxx gas sensor enabled on an analog input: calibration
+	Analog         bool `json:"analog"`   // reports ANALOG values: an MQ sensor can be set up
+	ChipTemp       bool `json:"chipTemp"` // reports the ESP32 internal temperature (stored as device health, 24 h)
 }
 
 func newDeviceProfile(state *internal.DeviceState) *DeviceProfile {
@@ -223,6 +222,7 @@ func newDeviceProfile(state *internal.DeviceState) *DeviceProfile {
 		if hw.Light != internal.LightNone {
 			p.Features.Light = new(hw.Light)
 		}
+		p.Features.LightIndicator = hw.Indicator
 	}
 	return p
 }
@@ -268,6 +268,7 @@ type LedConfig struct {
 
 	StatusLed  bool    `json:"statusLed"` // has a status LED (Led/LedLink GPIO), or the template is unknown
 	Light      *string `json:"light"`     // "rgb" (WS2812 / 3+ PWM), "dimmer" (1-2 PWM) or null
+	Indicator  bool    `json:"indicator"` // the light is the board's single-pixel WS2812 LED, not a strip
 	LightPower *bool   `json:"lightPower"`
 	Dimmer     *uint   `json:"dimmer"` // 0..100
 	Color      *string `json:"color"`  // "#rrggbb" at full brightness
@@ -292,6 +293,73 @@ type HardwareConfig struct {
 	ChipTemperature *float32       `json:"chipTemperature"` // ESP32 only, with SetOption146 1
 	LoadAvg         *uint          `json:"loadAvg"`         // Tasmota LoadAvg, %
 	Firmware        FirmwareConfig `json:"firmware"`
+	// RestartReason of the last boot (STATUS1 / ESPHome INFO3), e.g. "Software Watchdog"
+	RestartReason *string       `json:"restartReason"`
+	Heap          *uint         `json:"heap"`      // free heap, kB (tele/STATE, else STATUS4)
+	MqttCount     *uint         `json:"mqttCount"` // MQTT (re)connections since boot
+	BerryHeap     *uint         `json:"berryHeap"` // kB used by Berry (ESP32)
+	Wifi          *WifiHealth   `json:"wifi"`
+	Memory        *MemoryConfig `json:"memory"` // STATUS4, Tasmota only
+}
+
+// WifiHealth is the Wifi object of tele/STATE.
+type WifiHealth struct {
+	AP        *uint   `json:"ap"`
+	SSId      *string `json:"ssid"`
+	BSSId     *string `json:"bssid"`
+	Channel   *uint   `json:"channel"`
+	Mode      *string `json:"mode"`
+	RSSI      *int    `json:"rssi"`      // %
+	Signal    *int    `json:"signal"`    // dBm
+	LinkCount *uint   `json:"linkCount"` // (re)connections since boot
+	Downtime  *string `json:"downtime"`  // total without Wi-Fi since boot, Tasmota "0T00:00:03"
+}
+
+// MemoryConfig is the STATUS4 reply, sizes in kB.
+type MemoryConfig struct {
+	ProgramSize      *float64 `json:"programSize"`
+	Free             *float64 `json:"free"` // free program space (room for an OTA image)
+	Heap             *float64 `json:"heap"`
+	StackLowMark     *float64 `json:"stackLowMark"` // ESP32
+	PsrMax           *float64 `json:"psrMax"`       // ESP32 PSRAM
+	PsrFree          *float64 `json:"psrFree"`
+	ProgramFlashSize *float64 `json:"programFlashSize"`
+	FlashSize        *float64 `json:"flashSize"`
+	FlashChipId      *string  `json:"flashChipId"`
+	FlashFrequency   *float64 `json:"flashFrequency"` // MHz
+}
+
+func newHardwareConfig(state *internal.DeviceState, firmware FirmwareConfig, chip *string) HardwareConfig {
+	cfg := HardwareConfig{
+		Hardware:        chip,
+		ChipTemperature: state.ChipTemperature,
+		LoadAvg:         state.LoadAvg,
+		Firmware:        firmware,
+		RestartReason:   state.RestartReason,
+	}
+	if h := state.Health; h != nil {
+		cfg.Heap, cfg.MqttCount = h.Heap, h.MqttCount
+		if h.Berry != nil {
+			cfg.BerryHeap = h.Berry.HeapUsed
+		}
+		if w := h.Wifi; w != nil {
+			cfg.Wifi = &WifiHealth{
+				AP: w.AP, SSId: w.SSId, BSSId: w.BSSId, Channel: w.Channel, Mode: w.Mode,
+				RSSI: w.RSSI, Signal: w.Signal, LinkCount: w.LinkCount, Downtime: w.Downtime,
+			}
+		}
+	}
+	if m := state.Memory; m != nil {
+		cfg.Memory = &MemoryConfig{
+			ProgramSize: m.ProgramSize, Free: m.Free, Heap: m.Heap, StackLowMark: m.StackLowMark,
+			PsrMax: m.PsrMax, PsrFree: m.PsrFree, ProgramFlashSize: m.ProgramFlashSize,
+			FlashSize: m.FlashSize, FlashChipId: m.FlashChipId, FlashFrequency: m.FlashFrequency,
+		}
+		if cfg.Heap == nil && m.Heap != nil {
+			cfg.Heap = new(uint(*m.Heap))
+		}
+	}
+	return cfg
 }
 
 type DeviceConfig struct {

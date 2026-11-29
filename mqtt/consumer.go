@@ -64,12 +64,12 @@ func NewMqttConsumer(
 			"stat/%s/STATUS1":  parser.parseStatus1,
 			"stat/%s/STATUS2":  parser.parseFirmware,
 			"stat/%s/STATUS10": parser.parseState,
+			"stat/%s/STATUS4":  parser.parseStatus4,
 			"stat/%s/STATUS11": parser.parseStatus11,
 
 			"stat/%s/STATUS":  parser.parseAsWarning,
 			"stat/%s/STATUS0": parser.parseAsWarning,
 			"stat/%s/STATUS3": parser.parseAsWarning,
-			"stat/%s/STATUS4": parser.parseAsWarning,
 			"stat/%s/STATUS7": parser.parseAsWarning,
 			"stat/%s/TIMERS":  parser.parseTimers,
 		},

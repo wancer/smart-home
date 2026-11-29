@@ -126,7 +126,7 @@ func (c *DevicesController) Update(w http.ResponseWriter, r *http.Request) {
 	if req.Platform != nil && *req.Platform != device.Platform {
 		device.Platform = *req.Platform
 		resetFirmwareProfile(device)
-		columns = append(columns, "Template", "Chip", "FirmwareVersion", "FirmwareBuiltAt", "FirmwareCore", "FirmwareSdk", "SensorType")
+		columns = append(columns, "Template", "LightPixels", "Chip", "FirmwareVersion", "FirmwareBuiltAt", "FirmwareCore", "FirmwareSdk", "SensorType")
 	}
 
 	err := c.db.WithContext(r.Context()).Model(device).
@@ -148,6 +148,7 @@ func (c *DevicesController) Update(w http.ResponseWriter, r *http.Request) {
 // telemetry (an IR remote, a light or a switch, known from its template, starts over as "other").
 func resetFirmwareProfile(d *model.Device) {
 	d.Template = nil
+	d.LightPixels = nil
 	d.Chip = ""
 	d.FirmwareVersion = ""
 	d.FirmwareBuiltAt = nil

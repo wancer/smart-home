@@ -49,6 +49,16 @@ func TestSeriesKind(t *testing.T) {
 		{"PZEM", "Voltage1", KindRaw}, // numbered V/A/W of a non-ENERGY sensor: AC inputs, not DC
 		{"ANALOG", "Power1", KindRaw},
 		{"X", "123", KindRaw},
+
+		// device health (tele/STATE)
+		{"STATE", "Heap", KindHeap},
+		{"STATE", "BerryHeap", KindBerryHeap},
+		{"STATE", "LoadAvg", KindLoadAvg},
+		{"STATE", "WifiSignal", KindWifiSignal},
+		{"STATE", "WifiLinkCount", KindWifiLinkCount},
+		{"STATE", "MqttCount", KindMqttCount},
+		{"STATE", "Temperature", KindRaw}, // no fieldKinds for the STATE source
+		{"SomeSensor", "Heap", KindRaw},
 	}
 	for _, c := range cases {
 		if got := SeriesKind(c.source, c.field); got != c.want {
@@ -68,6 +78,7 @@ func TestKindsTable(t *testing.T) {
 		KindGasRatio, KindRaw, KindDcBusVoltage, KindDcShuntVoltage,
 		KindColorRed, KindColorGreen, KindColorBlue, KindColorClear,
 		KindLeak, KindContact, KindBattery, KindBatteryVoltage,
+		KindHeap, KindBerryHeap, KindLoadAvg, KindWifiSignal, KindWifiLinkCount, KindMqttCount,
 	}
 	if len(Kinds) != len(all) {
 		t.Errorf("Kinds has %d entries, want %d", len(Kinds), len(all))
@@ -84,6 +95,23 @@ func TestKindsTable(t *testing.T) {
 	}
 	if Kinds[KindTemperature].Unit != "°C" || Kinds[KindPressure].Unit != "hPa" || Kinds[KindGasRatio].Unit != "" {
 		t.Errorf("unexpected units: %+v", Kinds)
+	}
+}
+
+func TestDiagnosticKinds(t *testing.T) {
+	for _, k := range []string{KindChipTemperature, KindHeap, KindBerryHeap, KindLoadAvg, KindWifiSignal, KindWifiLinkCount, KindMqttCount} {
+		if !IsDiagnostic(k) {
+			t.Errorf("%q must be diagnostic", k)
+		}
+		if IsLiveOnly(k) {
+			t.Errorf("%q must keep history", k)
+		}
+	}
+	if IsDiagnostic(KindTemperature) || IsDiagnostic(KindRaw) {
+		t.Error("sensor kinds must not be diagnostic")
+	}
+	if len(DiagnosticKinds()) != 7 {
+		t.Errorf("DiagnosticKinds = %v", DiagnosticKinds())
 	}
 }
 

@@ -17,8 +17,9 @@ func (h *EventHandler) HandlePower(state *internal.DeviceState, e *event.Power) 
 	now := time.Now()
 	state.LastUpdate = &now
 	lightIndex := state.LightPowerIndex()
+	indicator := state.PowerIsIndicator() // POWER1 is the board LED: "on" stays availability
 	for index, on := range e.States {
-		if index == 1 {
+		if index == 1 && !indicator {
 			state.On = new(on)
 		}
 		if index == lightIndex {

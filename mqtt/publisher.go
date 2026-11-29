@@ -74,6 +74,11 @@ func (p *Publisher) GetStatus(device *model.Device) {
 	p.publish(device, "STATUS11", "11")
 }
 
+// GetMemory requests STATUS4 (program, flash and memory sizes).
+func (p *Publisher) GetMemory(device *model.Device) {
+	p.publish(device, "STATUS4", "4")
+}
+
 // GetRestartReason requests STATUS1 (StatusPRM.RestartReason).
 func (p *Publisher) GetRestartReason(device *model.Device) {
 	p.publish(device, "STATUS1", "1")
@@ -173,6 +178,13 @@ func (p *Publisher) SetLedState(device *model.Device, value int) {
 // GetTemplate asks for the GPIO template: relays, LEDs / lights, IR (stored in the device profile).
 func (p *Publisher) GetTemplate(device *model.Device) {
 	p.publish(device, "Template", "")
+}
+
+// GetPixels asks for the WS2812 Pixels count, which tells the board's indicator LED (1) from an
+// LED strip. Only sent to devices with a WS2812 in the template: firmware without WS2812 support
+// answers {"Command":"Unknown"}.
+func (p *Publisher) GetPixels(device *model.Device) {
+	p.publish(device, "Pixels", "")
 }
 
 // GetLight asks for the light state (power, dimmer, HSB colour) in one reply.

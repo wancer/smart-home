@@ -18,6 +18,11 @@ const (
 type LedHardware struct {
 	StatusLed bool   // Led / Led_i / LedLink / LedLink_i: LedState, LedPower, LedPwm*
 	Light     string // LightNone, LightRGB or LightDimmer
+	Ws2812    bool   // the light is an addressable WS2812 LED (no PWM channels)
+	// Indicator: the light is a single-pixel WS2812 on the board (e.g. the RGB LED of an
+	// ESP32-C3/S3 sensor board), not an LED strip: it has no power toggle and isn't a "light"
+	// device; it's still controlled from the LED menu. Known from the Pixels count.
+	Indicator bool
 	Relays    int
 }
 
@@ -58,10 +63,28 @@ func DetectLedHardware(gpio []int) LedHardware {
 	switch {
 	case ws || pwm >= 3:
 		hw.Light = LightRGB
+		hw.Ws2812 = ws && pwm == 0
 	case pwm > 0:
 		hw.Light = LightDimmer
 	}
 	return hw
+}
+
+// DeviceLedHardware is what the device's template (and, for WS2812, its Pixels count) says
+// about LEDs, lights and relays. A WS2812 is an LED strip until its Pixels count is known.
+func DeviceLedHardware(d *model.Device) LedHardware {
+	var gpio []int
+	if d.Template != nil {
+		gpio = d.Template.Gpio
+	}
+	hw := DetectLedHardware(gpio)
+	hw.Indicator = hw.Ws2812 && d.LightPixels != nil && *d.LightPixels <= 1
+	return hw
+}
+
+// HasStrip: the light is an LED strip / bulb (PWM, or a WS2812 with several pixels).
+func (hw *LedHardware) HasStrip() bool {
+	return hw.Light != LightNone && !hw.Indicator
 }
 
 // LedHardware is what the stored template says about LEDs, lights and relays; nil until it's known.
@@ -69,8 +92,15 @@ func (s *DeviceState) LedHardware() *LedHardware {
 	if s.Device.Template == nil {
 		return nil
 	}
-	hw := DetectLedHardware(s.Device.Template.Gpio)
+	hw := DeviceLedHardware(s.Device)
 	return &hw
+}
+
+// PowerIsIndicator: POWER / POWER1 is the board indicator LED (no relays, single-pixel WS2812),
+// so it says nothing about the device being on: "on" mirrors availability.
+func (s *DeviceState) PowerIsIndicator() bool {
+	hw := s.LedHardware()
+	return hw != nil && hw.Relays == 0 && hw.Indicator
 }
 
 // LightPowerIndex is the POWER<n> of the light: Tasmota puts it after the relays.
@@ -82,11 +112,12 @@ func (s *DeviceState) LightPowerIndex() int {
 	return 1
 }
 
-// CanToggle: the device has a relay or a light (from the template) and isn't an IR remote.
-// POWER / POWER1 switches the first relay, or the light when there is no relay.
+// CanToggle: the device has a relay or an LED strip (from the template) and isn't an IR remote.
+// POWER / POWER1 switches the first relay, or the light when there is no relay. A board
+// indicator LED isn't a toggle (it's switched from the LED menu, "light-power").
 func (s *DeviceState) CanToggle() bool {
 	hw := s.LedHardware()
-	return hw != nil && (hw.Relays > 0 || hw.Light != LightNone) && s.Device.SensorType != model.SensorTypeIR
+	return hw != nil && (hw.Relays > 0 || hw.HasStrip()) && s.Device.SensorType != model.SensorTypeIR
 }
 
 // RelayCount is the number of relays in the stored template (0 while it's unknown).
@@ -126,7 +157,8 @@ func (s *DeviceState) RelayStates() []*bool {
 	return states
 }
 
-// HasLight: the template has a light (WS2812 or PWM channels), so dimmer / colour commands work.
+// HasLight: the template has a light (WS2812 or PWM channels, a strip or the board indicator),
+// so dimmer / colour commands work.
 func (s *DeviceState) HasLight() bool {
 	hw := s.LedHardware()
 	return hw != nil && hw.Light != LightNone

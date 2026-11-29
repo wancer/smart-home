@@ -2,6 +2,7 @@ package internal
 
 import (
 	"errors"
+	"maps"
 	"smart-home/event"
 	"smart-home/model"
 	"strings"
@@ -93,6 +94,13 @@ type DeviceState struct {
 
 	Uptime  *DeviceUptime // from tele/STATE or STATUS11
 	LoadAvg *uint         // Tasmota main loop load, %
+	// Health is the last tele/STATE / STATUS11 (free heap, Wi-Fi, reconnections); nil while offline
+	Health *event.TeleState
+	// HealthValues are its values by series ID (model.SourceState series), kept apart from Values
+	// (which every tele/SENSOR replaces); LiveValues merges both. nil while offline.
+	HealthValues map[uint]float64
+	// Memory is the last STATUS4 reply (program/flash/heap sizes), polled by GET /hardware
+	Memory *event.MemoryInfo
 	// RestartReason of the last boot (STATUS1), polled when the device comes online; nil while offline
 	RestartReason *string
 
@@ -166,6 +174,27 @@ func (s *DeviceState) SetReadings(r *event.Readings) {
 // SetValues replaces the live series values with the ones a telemetry message reported.
 func (s *DeviceState) SetValues(values map[uint]float64) {
 	s.Values = values
+}
+
+// LiveValues are the device's live series values: the last telemetry's (Values) and the
+// device health ones from tele/STATE (HealthValues). A new map; empty while offline.
+func (s *DeviceState) LiveValues() map[uint]float64 {
+	out := make(map[uint]float64, len(s.Values)+len(s.HealthValues))
+	maps.Copy(out, s.Values)
+	maps.Copy(out, s.HealthValues)
+	return out
+}
+
+// ClearDiagnostics forgets what the device reported about itself (chip temperature, uptime,
+// load, heap, Wi-Fi, memory, restart reason), when it goes offline.
+func (s *DeviceState) ClearDiagnostics() {
+	s.ChipTemperature = nil
+	s.Uptime = nil
+	s.LoadAvg = nil
+	s.Health = nil
+	s.HealthValues = nil
+	s.Memory = nil
+	s.RestartReason = nil
 }
 
 // ClearReadings forgets the live sensor values, e.g. when the device goes offline.

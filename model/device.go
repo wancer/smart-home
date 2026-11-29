@@ -73,9 +73,12 @@ type Device struct {
 
 	// Profile: what the device is, read from it (Template, STATUS2, STATUS10) and kept across
 	// restarts. Refreshed whenever the device comes online and on demand.
-	Template        *DeviceTemplate `gorm:"type:text;serializer:json"`
-	Chip            string          // STATUS2 Hardware, e.g. "ESP8266EX", "ESP32-D0WD-V3"
-	FirmwareVersion string          // e.g. "14.3.0(tasmota)"
+	Template *DeviceTemplate `gorm:"type:text;serializer:json"`
+	// LightPixels is the WS2812 Pixels count (reply to `Pixels`); nil = not known yet.
+	// 1 pixel = the LED on the board (an indicator), more = an LED strip.
+	LightPixels     *int
+	Chip            string // STATUS2 Hardware, e.g. "ESP8266EX", "ESP32-D0WD-V3"
+	FirmwareVersion string // e.g. "14.3.0(tasmota)"
 	FirmwareBuiltAt *time.Time
 	FirmwareCore    string   // STATUS2 Core, e.g. "3.3.8" (ESP32 Arduino core)
 	FirmwareSdk     string   // STATUS2 SDK, e.g. "5.5.4.260407" (ESP-IDF / NONOS SDK)

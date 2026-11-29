@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
 	"smart-home/event"
 	"smart-home/internal"
@@ -90,7 +89,7 @@ type WsSeriesEvent struct {
 }
 
 // Subscribe must run after the event handlers subscribed: the `sensor` events read the live
-// series values (DeviceState.Values) the handlers just set.
+// series values (DeviceState.LiveValues) the handlers just set.
 func (s *WebSocketServer) Subscribe(dispatcher *event.Dispatcher, states *internal.DeviceStateManager, series SeriesSource) {
 	dispatcher.Subscribe(
 		"SeriesChanged",
@@ -148,7 +147,7 @@ func (s *WebSocketServer) Subscribe(dispatcher *event.Dispatcher, states *intern
 			if !internal.HasSensorData(deviceState.Device.SensorType, p.StatusSNS) {
 				return
 			}
-			wsEvent := NewSensorFromEvent(p.StatusSNS, deviceState.Device, maps.Clone(deviceState.Values))
+			wsEvent := NewSensorFromEvent(p.StatusSNS, deviceState.Device, deviceState.LiveValues())
 			s.Send("sensor", wsEvent)
 		},
 	)
@@ -172,7 +171,7 @@ func (s *WebSocketServer) Subscribe(dispatcher *event.Dispatcher, states *intern
 				!(internal.BareTelemetryIsLive(deviceState.Device) && len(deviceState.Values) > 0) {
 				return
 			}
-			wsEvent := NewSensorFromEvent(p, deviceState.Device, maps.Clone(deviceState.Values))
+			wsEvent := NewSensorFromEvent(p, deviceState.Device, deviceState.LiveValues())
 			s.Send("sensor", wsEvent)
 		},
 	)

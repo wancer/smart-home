@@ -11,6 +11,7 @@ import (
 // ToDo: find a better way
 type EventPublisher interface {
 	PublishStates(*model.Device)
+	GetPixels(*model.Device)
 }
 
 type EventHandler struct {

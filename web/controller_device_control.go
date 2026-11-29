@@ -162,16 +162,12 @@ func (c *DeviceControlController) GetHardware(w http.ResponseWriter, r *http.Req
 	// chip and firmware are in the stored profile (POST /profile/refresh re-reads them)
 	if state.Device.IsTasmota() { // others: what they published
 		c.pub.GetSensors(state.Device) // refreshes the chip temperature
-		c.pub.GetStatus(state.Device)  // load average
+		c.pub.GetStatus(state.Device)  // load average, heap, Wi-Fi
+		c.pub.GetMemory(state.Device)  // program/flash sizes
 		time.Sleep(3 * time.Second)
 	}
 
-	cfg := HardwareConfig{
-		Hardware:        chip(state.Device),
-		ChipTemperature: state.ChipTemperature,
-		LoadAvg:         state.LoadAvg,
-		Firmware:        NewFirmwareConfig(state.Device, c.firmware.Latest()),
-	}
+	cfg := newHardwareConfig(state, NewFirmwareConfig(state.Device, c.firmware.Latest()), chip(state.Device))
 
 	slog.Info("[device][hardware-get] success", "deviceId", state.Device.ID)
 	w.WriteHeader(http.StatusOK)
@@ -368,6 +364,7 @@ func newLedConfig(state *internal.DeviceState) LedConfig {
 		if hw.Light != internal.LightNone {
 			cfg.Light = new(hw.Light)
 		}
+		cfg.Indicator = hw.Indicator
 	}
 	if state.Config.Hue != nil && state.Config.Saturation != nil {
 		cfg.Color = new(internal.HueSatToHex(*state.Config.Hue, *state.Config.Saturation))

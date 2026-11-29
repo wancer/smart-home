@@ -1,6 +1,10 @@
 package model
 
-import "strings"
+import (
+	"slices"
+	"strings"
+	"time"
+)
 
 // Kinds of sensor series: the physical quantity a series measures. A kind gives the unit and the
 // display precision (mirrored in the clients, which add colour, chart group, ...). A series is one
@@ -35,6 +39,14 @@ const (
 	KindBattery         = "battery"
 	KindBatteryVoltage  = "battery_voltage"
 	KindRaw             = "raw"
+
+	// Device health (diagnostics) from tele/STATE (source SourceState); see DiagnosticRetention.
+	KindHeap          = "heap"            // free heap, kB
+	KindBerryHeap     = "berry_heap"      // heap used by the Berry VM (ESP32), kB
+	KindLoadAvg       = "load_avg"        // main loop load, %
+	KindWifiSignal    = "wifi_signal"     // Wi-Fi signal, dBm
+	KindWifiLinkCount = "wifi_link_count" // Wi-Fi (re)connections since boot
+	KindMqttCount     = "mqtt_count"      // MQTT (re)connections since boot
 )
 
 // Series sources with a meaning of their own (Tasmota sensor object names, plus the computed ones).
@@ -46,6 +58,9 @@ const (
 	// SourceDevice holds the top-level fields of a payload: a bridged (Matter) end device sends
 	// its values flat, not in a sensor object ({"Leak":false,"Battery":98,...}).
 	SourceDevice = "Device"
+	// SourceState holds the device health values of tele/STATE (and STATUS11): Heap, LoadAvg,
+	// WifiSignal, ... (see stateKinds); not a sensor object.
+	SourceState = "STATE"
 )
 
 type KindInfo struct {
@@ -85,6 +100,43 @@ var Kinds = map[string]KindInfo{
 	KindBattery:         {KindBattery, "%", 0},
 	KindBatteryVoltage:  {KindBatteryVoltage, "V", 2},
 	KindRaw:             {KindRaw, "", 2},
+	KindHeap:            {KindHeap, "kB", 0},
+	KindBerryHeap:       {KindBerryHeap, "kB", 0},
+	KindLoadAvg:         {KindLoadAvg, "%", 0},
+	KindWifiSignal:      {KindWifiSignal, "dBm", 0},
+	KindWifiLinkCount:   {KindWifiLinkCount, "", 0},
+	KindMqttCount:       {KindMqttCount, "", 0},
+}
+
+// DiagnosticRetention is how long device health series (DiagnosticKinds) are kept, whatever the
+// device's storage tiers (Storage.PruneValues).
+const DiagnosticRetention = 24 * time.Hour
+
+// diagnosticKinds are the device health kinds: the chip temperature (tele/SENSOR) and the
+// tele/STATE values.
+var diagnosticKinds = []string{
+	KindChipTemperature, KindHeap, KindBerryHeap, KindLoadAvg, KindWifiSignal, KindWifiLinkCount, KindMqttCount,
+}
+
+// IsDiagnostic reports whether the kind is a device health value (chip temperature, heap, Wi-Fi,
+// ...), not a measurement of the device's sensors.
+func IsDiagnostic(kind string) bool {
+	return slices.Contains(diagnosticKinds, kind)
+}
+
+// DiagnosticKinds lists the device health kinds, for queries.
+func DiagnosticKinds() []string {
+	return slices.Clone(diagnosticKinds)
+}
+
+// stateKinds are the fields of SourceState (event.TeleState.HealthReadings).
+var stateKinds = map[string]string{
+	"Heap":          KindHeap,
+	"BerryHeap":     KindBerryHeap,
+	"LoadAvg":       KindLoadAvg,
+	"WifiSignal":    KindWifiSignal,
+	"WifiLinkCount": KindWifiLinkCount,
+	"MqttCount":     KindMqttCount,
 }
 
 // liveOnlyKinds are shown as live values only (tiles, dashboard, notifications): their series
@@ -198,6 +250,12 @@ func baseField(field string) string {
 func SeriesKind(source, field string) string {
 	if source == SourceMq && field == "Ratio" {
 		return KindGasRatio
+	}
+	if source == SourceState {
+		if kind, ok := stateKinds[field]; ok {
+			return kind
+		}
+		return KindRaw
 	}
 	if source == SourceEnergy {
 		if kind, ok := energyKinds[field]; ok {
