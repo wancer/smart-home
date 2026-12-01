@@ -110,6 +110,30 @@ type DeviceState struct {
 
 	cmdLock sync.Mutex
 	cmdWait chan event.CommandResult // the command in flight (Matter: one per sensor), nil = none
+
+	// firmwareSeen is closed (and replaced) when the device reports its firmware version (STATUS2
+	// reply, INFO1); see FirmwareWait. nil until first waited for.
+	firmwareSeen chan struct{}
+}
+
+// FirmwareWait returns a channel that is closed at the next firmware report (FirmwareReported).
+func (s *DeviceState) FirmwareWait() <-chan struct{} {
+	s.cmdLock.Lock()
+	defer s.cmdLock.Unlock()
+	if s.firmwareSeen == nil {
+		s.firmwareSeen = make(chan struct{})
+	}
+	return s.firmwareSeen
+}
+
+// FirmwareReported wakes everything waiting in FirmwareWait (after the version has been stored).
+func (s *DeviceState) FirmwareReported() {
+	s.cmdLock.Lock()
+	defer s.cmdLock.Unlock()
+	if s.firmwareSeen != nil {
+		close(s.firmwareSeen)
+		s.firmwareSeen = nil
+	}
 }
 
 // ErrCommandPending: a command to the device still waits for its result.

@@ -36,8 +36,9 @@ type subscription struct {
 // esphomeTopics are the topics an ESPHome device publishes (Tasmota-shaped, from its YAML).
 var esphomeTopics = []string{"tele/%s/SENSOR", "tele/%s/LWT", "tele/%s/STATE", "tele/%s/INFO1", "tele/%s/INFO3"}
 
-// esphomeOnlyTopics carry what Tasmota devices are polled for (STATUS2, STATUS1).
-var esphomeOnlyTopics = []string{"tele/%s/INFO1", "tele/%s/INFO3"}
+// esphomeOnlyTopics carry what Tasmota devices are polled for (STATUS1). Tasmota devices do get
+// INFO1: it is how a device running its safeboot partition (no Status command) is recognised.
+var esphomeOnlyTopics = []string{"tele/%s/INFO3"}
 
 func NewMqttConsumer(
 	deviceMap *internal.DeviceStateManager,

@@ -93,6 +93,13 @@ func (p *Publisher) Upgrade(device *model.Device) {
 	p.publish(device, "Upgrade", "1")
 }
 
+// ExitSafeboot makes an ESP32 running its safeboot partition boot the main firmware: Restart 3
+// toggles between safeboot and the app partition, so it must only be sent while in safeboot
+// (otherwise it would switch *into* safeboot).
+func (p *Publisher) ExitSafeboot(device *model.Device) {
+	p.publish(device, "Restart", "3")
+}
+
 func (p *Publisher) GetTimers(device *model.Device) {
 	for i := 1; i <= 16; i++ {
 		p.GetTimer(device, i)

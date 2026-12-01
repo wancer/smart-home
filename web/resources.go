@@ -83,6 +83,7 @@ func NewDeviceResponse(state *internal.DeviceState, source SeriesSource) *Device
 		Bridge:                  bridgeOf(state.Device),
 		SensorType:              state.Device.SensorType,
 		SupportsToggle:          state.CanToggle(),
+		Safeboot:                state.Device.InSafeboot(),
 		Profile:                 newDeviceProfile(state),
 		OfflineTimeout:          state.Device.OfflineTimeout,
 		EffectiveOfflineTimeout: uint(internal.OfflineTimeout(state) / time.Second),
@@ -113,14 +114,17 @@ type DeviceState struct {
 }
 
 type DeviceResponse struct {
-	ID             uint           `json:"id"`
-	Name           string         `json:"name"`
-	Topic          string         `json:"topic"`
-	Enabled        bool           `json:"enabled"`
-	Platform       string         `json:"platform"`       // tasmota, esphome (configured in its YAML), matter (bridged end device); only tasmota takes commands
-	Bridge         *string        `json:"bridge"`         // matter: the bridge topic (LWT/STATE); null on other platforms
-	SensorType     string         `json:"sensorType"`     // detected: energy, co2, t-h, multi, leak, contact, ir, light, switch, other
-	SupportsToggle bool           `json:"supportsToggle"` // has a relay or a light (template), not IR
+	ID             uint    `json:"id"`
+	Name           string  `json:"name"`
+	Topic          string  `json:"topic"`
+	Enabled        bool    `json:"enabled"`
+	Platform       string  `json:"platform"`       // tasmota, esphome (configured in its YAML), matter (bridged end device); only tasmota takes commands
+	Bridge         *string `json:"bridge"`         // matter: the bridge topic (LWT/STATE); null on other platforms
+	SensorType     string  `json:"sensorType"`     // detected: energy, co2, t-h, multi, leak, contact, ir, light, switch, other
+	SupportsToggle bool    `json:"supportsToggle"` // has a relay or a light (template), not IR
+	// Safeboot: a Tasmota ESP32 running its safeboot partition (recovery firmware, no sensors);
+	// POST /devices/{id}/safeboot/exit boots the main firmware.
+	Safeboot       bool           `json:"safeboot"`
 	Profile        *DeviceProfile `json:"profile"`
 	OfflineTimeout uint           `json:"offlineTimeout"` // seconds, 0 = auto
 	// EffectiveOfflineTimeout is the timeout in use (seconds; auto resolved from the TelePeriod
@@ -148,6 +152,12 @@ type WsStateEvent struct {
 	ID     uint    `json:"deviceId"`
 	On     *bool   `json:"on"`
 	Relays []*bool `json:"relays"` // as DeviceState.Relays
+}
+
+// WsSafebootEvent is the `safeboot` channel: a device entered or left Tasmota safeboot.
+type WsSafebootEvent struct {
+	ID       uint `json:"deviceId"`
+	Safeboot bool `json:"safeboot"`
 }
 
 type DeviceSensorDailyEvent struct {

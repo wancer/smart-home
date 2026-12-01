@@ -202,6 +202,14 @@ func (s *WebSocketServer) Subscribe(dispatcher *event.Dispatcher, states *intern
 	)
 
 	dispatcher.Subscribe(
+		"SafebootChanged",
+		func(raw any) {
+			e := raw.(*event.SafebootChanged)
+			s.Send("safeboot", WsSafebootEvent{ID: e.DeviceId, Safeboot: e.Safeboot})
+		},
+	)
+
+	dispatcher.Subscribe(
 		"InternalOfflineEvent",
 		func(raw any) {
 			e := raw.(*event.InternalOfflineEvent)

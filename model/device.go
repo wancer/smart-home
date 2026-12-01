@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Sensor types, detected from the device profile (see internal.DetectSensorType).
 const (
@@ -100,6 +103,19 @@ func (d *Device) Tiers() []StorageTier {
 // IsTasmota: the device takes Tasmota commands (polling, control, profile, LED, timers, ...).
 func (d *Device) IsTasmota() bool {
 	return d.Platform == PlatformTasmota || d.Platform == ""
+}
+
+// IsSafebootVersion: a Tasmota version string of the ESP32 safeboot image, e.g.
+// "14.3.0(release-safeboot)" (INFO1 / STATUS2 "Version").
+func IsSafebootVersion(version string) bool {
+	return strings.Contains(strings.ToLower(version), "safeboot")
+}
+
+// InSafeboot: a Tasmota ESP32 device last reported running its safeboot partition (the minimal
+// recovery firmware it falls back to after ~10 boot loops, or while an OTA upgrade runs): no sensors,
+// no relays; only Restart 3 (back to the main firmware) and Upgrade work.
+func (d *Device) InSafeboot() bool {
+	return d.IsTasmota() && IsSafebootVersion(d.FirmwareVersion)
 }
 
 // IsBridged: an end device behind a bridge (Matter): its LWT is the bridge's, its availability

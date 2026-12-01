@@ -407,7 +407,11 @@ func (s *Storage) LoadSeriesValues(ctx context.Context, deviceId uint, only []ui
 			return nil, err
 		}
 	}
+	// the buffer holds the latest readings: only those in range (not on past pages)
 	for _, v := range s.GetBufferAggregates(deviceId) {
+		if bt := v.BucketTime.UTC(); bt.Before(from.UTC()) || !bt.Before(end.UTC()) {
+			continue
+		}
 		if slices.Contains(ids, v.SeriesId) {
 			rows = append(rows, v)
 		}

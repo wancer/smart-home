@@ -206,6 +206,49 @@ func (c *DeviceControlController) UpgradeFirmware(w http.ResponseWriter, r *http
 	w.WriteHeader(http.StatusOK)
 }
 
+// safebootCheckTimeout: how long ExitSafeboot waits for the STATUS2 reply that confirms safeboot.
+const safebootCheckTimeout = 5 * time.Second
+
+// ExitSafeboot (POST /devices/{id}/safeboot/exit) makes a device running Tasmota safeboot restart
+// into its main firmware (Restart 3). That command toggles, so on the main firmware it would switch
+// *into* safeboot: it is only sent while the stored version says safeboot (409 otherwise), and that
+// is re-checked first with a STATUS2 poll. A reply with another version stores it (clearing the
+// flag) and answers 409; no reply in time still sends it (the main firmware always answers
+// STATUS2, so a silent device isn't on it). The device isn't required to be online (a sensor in
+// safeboot sends no telemetry). 202: the main firmware's INFO1 clears the flag (WS `safeboot`).
+func (c *DeviceControlController) ExitSafeboot(w http.ResponseWriter, r *http.Request) {
+	state := tasmotaDevice(w, r, c.states)
+	if state == nil {
+		return
+	}
+	if !state.Device.InSafeboot() {
+		http.Error(w, "device is not in safeboot", http.StatusConflict)
+		return
+	}
+
+	reported := state.FirmwareWait()
+	c.pub.GetFirmware(state.Device)
+	timer := time.NewTimer(safebootCheckTimeout)
+	defer timer.Stop()
+	select {
+	case <-reported:
+		if !state.Device.InSafeboot() {
+			slog.Info("[device][safeboot-exit] device is no longer in safeboot", "deviceId", state.Device.ID)
+			http.Error(w, "device is not in safeboot", http.StatusConflict)
+			return
+		}
+	case <-timer.C:
+		slog.Warn("[device][safeboot-exit] no STATUS2 reply, sending Restart 3 anyway", "deviceId", state.Device.ID)
+	case <-r.Context().Done():
+		return
+	}
+
+	c.pub.ExitSafeboot(state.Device)
+
+	slog.Info("[device][safeboot-exit] sent Restart 3", "deviceId", state.Device.ID)
+	w.WriteHeader(http.StatusAccepted)
+}
+
 func (c *DeviceControlController) Do(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
