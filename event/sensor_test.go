@@ -205,6 +205,40 @@ func TestSeriesReadingsEnergyPlug(t *testing.T) {
 	})
 }
 
+// WattRes / VoltRes > 0 make Tasmota send decimals; they used to fail the whole message.
+func TestEnergyDecimals(t *testing.T) {
+	var e SensorEvent
+	if err := json.Unmarshal([]byte(`{"Time":"2026-11-20T12:00:00","ENERGY":{"TotalStartTime":"2024-01-01T00:00:00",
+		"Total":1.5,"Yesterday":1.2,"Today":0.5,"Period":0.12,"Power":45.37,"ApparentPower":50.1,
+		"ReactivePower":20.2,"Factor":0.9,"Voltage":230.4,"Current":0.217}}`), &e); err != nil {
+		t.Fatal(err)
+	}
+	r := e.Readings()
+	if r.Power == nil || *r.Power != 45.37 || r.Voltage == nil || *r.Voltage != 230.4 {
+		t.Errorf("power/voltage = %v/%v, want 45.37/230.4", r.Power, r.Voltage)
+	}
+	checkSeries(t, seriesOf(t, `{"ENERGY":{"Power":45.37,"Voltage":230.4}}`), []series{
+		{"ENERGY", "Power", 45.37, model.KindPower},
+		{"ENERGY", "Voltage", 230.4, model.KindVoltage},
+	})
+}
+
+// A multi-phase meter's arrays don't fit Energy; the series must still come through.
+func TestEnergyMultiPhase(t *testing.T) {
+	var e SensorEvent
+	if err := json.Unmarshal([]byte(`{"ENERGY":{"Today":1.5,"Power":[12.5,0,3]}}`), &e); err != nil {
+		t.Fatal(err)
+	}
+	if e.Energy == nil || e.Energy.Today != 1.5 {
+		t.Errorf("Energy = %+v, want Today 1.5", e.Energy)
+	}
+	checkSeries(t, seriesOf(t, `{"ENERGY":{"Power":[12.5,0,3]}}`), []series{
+		{"ENERGY", "Power1", 12.5, model.KindPower},
+		{"ENERGY", "Power2", 0, model.KindPower},
+		{"ENERGY", "Power3", 3, model.KindPower},
+	})
+}
+
 func TestSeriesReadingsBME280AndINA219(t *testing.T) {
 	got := seriesOf(t, `{"Time":"2026-11-20T12:00:00",
 		"BME280":{"Temperature":25.6,"Humidity":32.2,"DewPoint":7.7,"Pressure":975.6},

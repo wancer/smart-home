@@ -50,11 +50,13 @@ func main() {
 					monitorStop := container.StateMonitor.Run()
 					firmwareStop := container.Firmware.Run()
 					telegramStop := container.Telegram.Run()
+					fcmStop := container.Fcm.Run()
 					notifierStop := container.Notifier.Run()
 
 					defer close(monitorStop)
 					defer close(firmwareStop)
 					defer close(telegramStop)
+					defer close(fcmStop)
 					defer close(notifierStop)
 					// defers run in reverse: MQTT disconnects first, then the final flush
 					// stores the last messages

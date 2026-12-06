@@ -473,7 +473,7 @@ func FormatSeriesValue(kind string, v float64) string {
 	case kind == model.KindContact:
 		return "open"
 	}
-	text := strconv.FormatFloat(v, 'f', info.Precision, 64)
+	text := info.Format(v)
 	switch info.Unit {
 	case "":
 		return text

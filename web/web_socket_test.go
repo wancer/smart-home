@@ -33,7 +33,7 @@ func newTestServer(t *testing.T, auth *privateauth.Auth) (*httptest.Server, *Ser
 	t.Helper()
 	// Controllers are unused by these tests; nil receivers are fine for routing.
 	srv := NewWebServer(&config.WebConfig{Cors: &config.CorsConfig{}}, auth, NewWebSocketServer(),
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	hs := httptest.NewServer(srv.router)
 	t.Cleanup(hs.Close)
 	return hs, srv

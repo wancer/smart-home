@@ -133,8 +133,8 @@ func (p *Publisher) SetVoltage(device *model.Device, voltage int) {
 	p.publish(device, "VoltageSet", value)
 }
 
-func (p *Publisher) SetPower(device *model.Device, volts uint, power int) {
-	value := fmt.Sprintf("%d, %d", power, volts)
+func (p *Publisher) SetPower(device *model.Device, volts float32, power int) {
+	value := fmt.Sprintf("%d, %g", power, volts)
 	p.publish(device, "PowerSet", value)
 }
 

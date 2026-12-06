@@ -34,6 +34,7 @@ func NewWebServer(
 	ir *IrController,
 	irRules *IrRulesController,
 	notifications *NotificationsController,
+	push *PushController,
 ) *Server {
 	r := chi.NewMux()
 
@@ -87,6 +88,10 @@ func NewWebServer(
 		r.Put("/api/devices/{deviceId}/notifications/{ruleId}", notifications.Update)
 		r.Delete("/api/devices/{deviceId}/notifications/{ruleId}", notifications.Delete)
 		r.Post("/api/notifications/test", notifications.Test)
+		r.Get("/api/notifications/history", push.History)
+		r.Post("/api/push/register", push.Register)
+		r.Post("/api/push/unregister", push.Unregister)
+		r.Post("/api/push/test", push.Test)
 		r.Get("/api/devices", devices.GetAll)
 		r.Post("/api/devices", devices.Create)
 		r.Get("/api/devices/{deviceId}", devices.Get)

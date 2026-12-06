@@ -3,6 +3,7 @@ package event
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"maps"
 	"math"
 	"slices"
@@ -34,12 +35,12 @@ type Energy struct {
 	Total          float32     `json:"Total"`          // Total Energy usage including Today
 	Yesterday      float32     `json:"Yesterday"`      // Total Energy usage between 00:00 and 24:00 yesterday
 	Today          float32     `json:"Today"`          // Total Energy usage today from 00:00 until now
-	Period         uint        `json:"Period"`         // Energy usage between previous message and now
-	Power          uint        `json:"Power"`          // Current effective power load
-	ApparentPower  uint        `json:"ApparentPower"`  // Power load on the cable = sqrt(Power^2 + ReactivePower^2)
-	ReactivePower  uint        `json:"ReactivePower"`  // Reactive load
+	Period         float32     `json:"Period"`         // Energy usage between previous message and now
+	Power          float32     `json:"Power"`          // Current effective power load (decimals with WattRes > 0)
+	ApparentPower  float32     `json:"ApparentPower"`  // Power load on the cable = sqrt(Power^2 + ReactivePower^2)
+	ReactivePower  float32     `json:"ReactivePower"`  // Reactive load
 	Factor         float32     `json:"Factor"`         // The ratio of the real power flowing to the load to the apparent power in the circuit
-	Voltage        uint        `json:"Voltage"`        // Current line voltage
+	Voltage        float32     `json:"Voltage"`        // Current line voltage (decimals with VoltRes > 0)
 	Current        float32     `json:"Current"`        // Current line current
 }
 
@@ -196,8 +197,12 @@ func (e *SensorEvent) UnmarshalJSON(in []byte) error {
 
 		switch name {
 		case "ENERGY":
-			if err := json.Unmarshal(value, &e.Energy); err != nil {
-				return err
+			// A type mismatch is not fatal: a multi-phase meter sends arrays ("Power":[12,0,3]),
+			// which only Raw (the series) keeps; the other fields are still filled.
+			var en Energy
+			var typeErr *json.UnmarshalTypeError
+			if err := json.Unmarshal(value, &en); err == nil || errors.As(err, &typeErr) {
+				e.Energy = &en
 			}
 			continue
 		case "ESP32":
@@ -354,11 +359,11 @@ func deref(v *float32) float32 {
 // thermometer (DS18B20).
 type Readings struct {
 	// AC energy meter
-	Period        *uint
-	Power         *uint
-	ApparentPower *uint
-	ReactivePower *uint
-	Voltage       *uint
+	Period        *float32
+	Power         *float32
+	ApparentPower *float32
+	ReactivePower *float32
+	Voltage       *float32
 	Current       *float32
 	Today         *float32 // kWh
 	Yesterday     *float32 // kWh

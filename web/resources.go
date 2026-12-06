@@ -44,6 +44,7 @@ type SeriesResponse struct {
 	Kind      string  `json:"kind"`
 	Unit      string  `json:"unit"`
 	Precision int     `json:"precision"`
+	Adaptive  bool    `json:"adaptive"` // precision is the most decimals: 2 below 10, 1 below 100, else 0, trailing zeros trimmed
 	Label     *string `json:"label"`
 	Hidden    bool    `json:"hidden"`
 	LiveOnly  bool    `json:"liveOnly"` // only the live value, no history (no charts)
@@ -53,7 +54,7 @@ func newSeriesResponse(s model.SensorSeries) SeriesResponse {
 	info := model.Kinds[s.Kind]
 	return SeriesResponse{
 		Id: s.Id, Source: s.Source, Field: s.Field, Kind: s.Kind,
-		Unit: info.Unit, Precision: info.Precision, Label: s.Label, Hidden: s.Hidden,
+		Unit: info.Unit, Precision: info.Precision, Adaptive: info.Adaptive(), Label: s.Label, Hidden: s.Hidden,
 		LiveOnly: s.LiveOnly(),
 	}
 }

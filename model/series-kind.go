@@ -1,7 +1,9 @@
 package model
 
 import (
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -66,14 +68,44 @@ const (
 type KindInfo struct {
 	Kind      string
 	Unit      string // "" = unitless
-	Precision int    // decimals shown
+	Precision int    // decimals shown; for an adaptive kind the most shown (see Format)
+}
+
+// adaptiveKinds have decimals that depend on the value's size, so both a 0.5 W and a 2000 W load
+// read well: Precision below 10, at most 1 below 100, none from 100 on; trailing zeros are trimmed
+// (a plug reporting whole watts shows "3 W"). Mirrored in the clients (API `adaptive`).
+var adaptiveKinds = map[string]bool{KindPower: true, KindApparentPower: true, KindReactivePower: true}
+
+// Adaptive tells whether the kind's decimals depend on the value (see adaptiveKinds).
+func (k KindInfo) Adaptive() bool { return adaptiveKinds[k.Kind] }
+
+// Format renders v with the kind's decimals ("21.5", "0.53", "45.4", "400").
+func (k KindInfo) Format(v float64) string {
+	if !k.Adaptive() {
+		return strconv.FormatFloat(v, 'f', k.Precision, 64)
+	}
+	decimals := k.Precision
+	switch a := math.Abs(v); {
+	case a >= 100:
+		decimals = 0
+	case a >= 10:
+		decimals = min(decimals, 1)
+	}
+	text := strconv.FormatFloat(v, 'f', decimals, 64)
+	if strings.Contains(text, ".") {
+		text = strings.TrimRight(strings.TrimRight(text, "0"), ".")
+	}
+	if text == "-0" {
+		text = "0"
+	}
+	return text
 }
 
 // Kinds is every kind with its unit and display precision.
 var Kinds = map[string]KindInfo{
-	KindPower:           {KindPower, "W", 0},
-	KindApparentPower:   {KindApparentPower, "VA", 0},
-	KindReactivePower:   {KindReactivePower, "var", 0},
+	KindPower:           {KindPower, "W", 2},
+	KindApparentPower:   {KindApparentPower, "VA", 2},
+	KindReactivePower:   {KindReactivePower, "var", 2},
 	KindPowerFactor:     {KindPowerFactor, "", 2},
 	KindVoltage:         {KindVoltage, "V", 0},
 	KindCurrent:         {KindCurrent, "A", 3},

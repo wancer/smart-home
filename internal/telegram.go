@@ -23,14 +23,18 @@ type TelegramNotifier struct {
 	queue    chan string
 }
 
-func NewTelegramNotifier(botToken, chatID string) *TelegramNotifier {
+func NewTelegramNotifier(enabled bool, botToken, chatID string) *TelegramNotifier {
+	if !enabled {
+		slog.Info("[telegram] disabled by TELEGRAM_ENABLED=false")
+		botToken, chatID = "", ""
+	}
 	t := &TelegramNotifier{
 		botToken: botToken,
 		chatID:   chatID,
 		client:   &http.Client{Timeout: 10 * time.Second},
 		queue:    make(chan string, telegramQueueSize),
 	}
-	if !t.Enabled() {
+	if enabled && !t.Enabled() {
 		slog.Warn("[telegram] TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set, notifications will only be logged")
 	}
 	return t

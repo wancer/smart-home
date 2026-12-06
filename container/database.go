@@ -23,6 +23,7 @@ func (init *DatabaseInitializer) migrate() error {
 		&model.IrSignal{},
 		&model.IrRule{}, &model.IrRuleAction{},
 		&model.NotifyRule{},
+		&model.PushToken{}, &model.NotificationLog{},
 	)
 }
 

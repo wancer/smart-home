@@ -232,7 +232,7 @@ func (c *NotificationsController) Delete(w http.ResponseWriter, r *http.Request)
 // Test sends a message right away, to check the bot token and chat id.
 func (c *NotificationsController) Test(w http.ResponseWriter, r *http.Request) {
 	if !c.telegram.Enabled() {
-		http.Error(w, "set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID", http.StatusServiceUnavailable)
+		http.Error(w, "Telegram is off: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (and TELEGRAM_ENABLED=true)", http.StatusServiceUnavailable)
 		return
 	}
 	if err := c.telegram.Send("🔔 Smart home: test notification"); err != nil {

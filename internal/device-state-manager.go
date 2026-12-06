@@ -72,7 +72,7 @@ type DeviceState struct {
 	relays map[int]bool
 
 	Today   *float32 // kWh consumed today (ENERGY.Today); kept while offline
-	Voltage *uint    // live AC voltage (ENERGY.Voltage), for power calibration (PowerSet); nil while offline
+	Voltage *float32 // live AC voltage (ENERGY.Voltage), for power calibration (PowerSet); nil while offline
 
 	// Mq is the last MQ-xxx gas sensor reading (see ComputeMq), MqAt when it came; nil while offline
 	Mq        *event.MqReading

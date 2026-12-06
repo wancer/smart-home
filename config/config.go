@@ -55,6 +55,7 @@ type Config struct {
 	Mqtt     *MqttConfig     `env:",init" envPrefix:"MQTT_"`
 	Storage  *StorageConfig  `env:",init" envPrefix:"STORAGE_"`
 	Telegram *TelegramConfig `env:",init" envPrefix:"TELEGRAM_"`
+	Fcm      *FcmConfig      `env:",init" envPrefix:"FCM_"`
 	Logger   *LoggerConfig   `env:",init" envPrefix:"LOG_"`
 }
 
@@ -63,8 +64,16 @@ type LoggerConfig struct {
 }
 
 type TelegramConfig struct {
+	// Enabled = false turns Telegram off even with a token and chat id set (history and push still work).
+	Enabled  bool   `env:"ENABLED" envDefault:"true"`
 	BotToken string `env:"BOT_TOKEN"`
 	ChatID   string `env:"CHAT_ID"`
+}
+
+// FcmConfig: Firebase Cloud Messaging (push notifications to the Android app).
+type FcmConfig struct {
+	// CredentialsFile is a Firebase service account key (JSON); empty = push disabled.
+	CredentialsFile string `env:"CREDENTIALS_FILE"`
 }
 
 func Load() (*Config, error) {

@@ -161,3 +161,18 @@ func TestIsLiveOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestKindFormatAdaptive(t *testing.T) {
+	power := Kinds[KindPower]
+	for v, want := range map[float64]string{
+		0: "0", 0.5: "0.5", 0.534: "0.53", 1.999: "2", 3: "3", 9.87: "9.87",
+		45.37: "45.4", 45: "45", 99.96: "100", 400.4: "400", 2150: "2150", -0.001: "0",
+	} {
+		if got := power.Format(v); got != want {
+			t.Errorf("power %v = %q, want %q", v, got, want)
+		}
+	}
+	if got := Kinds[KindTemperature].Format(21); got != "21.0" {
+		t.Errorf("temperature 21 = %q, want 21.0 (fixed precision)", got)
+	}
+}

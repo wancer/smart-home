@@ -20,6 +20,7 @@ type Container struct {
 	StateMonitor *internal.StateMonitor
 	Firmware     *internal.FirmwareChecker
 	Telegram     *internal.TelegramNotifier
+	Fcm          *internal.FcmNotifier
 	Notifier     *automation.Notifier
 	Web          *web.Server
 	Storage      *internal.Storage
@@ -59,8 +60,13 @@ func Build(cfg *config.Config) (*Container, error) {
 	stateMonitor := internal.NewStateMonitor(dispatcher, states)
 	firmwareChecker := internal.NewFirmwareChecker()
 
-	telegram := internal.NewTelegramNotifier(cfg.Telegram.BotToken, cfg.Telegram.ChatID)
-	notifier := automation.NewNotifier(db, states, storage, telegram)
+	telegram := internal.NewTelegramNotifier(cfg.Telegram.Enabled, cfg.Telegram.BotToken, cfg.Telegram.ChatID)
+	fcm, err := internal.NewFcmNotifier(db, cfg.Fcm.CredentialsFile)
+	if err != nil {
+		return nil, err
+	}
+	history := internal.NewNotificationHistory(db)
+	notifier := automation.NewNotifier(db, states, storage, automation.Messengers{history, telegram, fcm})
 	if err := notifier.Reload(); err != nil {
 		return nil, err
 	}
@@ -99,6 +105,7 @@ func Build(cfg *config.Config) (*Container, error) {
 	irCtl := web.NewIrController(db, states, publisher)
 	irRulesCtl := web.NewIrRulesController(db, states, irRunner)
 	notificationsCtl := web.NewNotificationsController(db, states, storage, notifier, telegram)
+	pushCtl := web.NewPushController(fcm, history)
 
 	webServer := web.NewWebServer(
 		cfg.Web,
@@ -114,6 +121,7 @@ func Build(cfg *config.Config) (*Container, error) {
 		irCtl,
 		irRulesCtl,
 		notificationsCtl,
+		pushCtl,
 	)
 
 	c := Container{
@@ -121,6 +129,7 @@ func Build(cfg *config.Config) (*Container, error) {
 		StateMonitor: stateMonitor,
 		Firmware:     firmwareChecker,
 		Telegram:     telegram,
+		Fcm:          fcm,
 		Notifier:     notifier,
 		Web:          webServer,
 		Storage:      storage,
